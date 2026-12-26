@@ -1,5 +1,6 @@
 """Conexión de la app con el backend (FastAPI)."""
 import os
+from concurrent.futures import ThreadPoolExecutor
 
 import httpx
 
@@ -67,6 +68,11 @@ class Api:
 
     def delete(self, ruta):
         return self._pedir("DELETE", ruta)
+
+    def varios(self, *rutas):
+        """Pide varias rutas a la vez (en paralelo) y devuelve las respuestas en el mismo orden."""
+        with ThreadPoolExecutor(max_workers=len(rutas)) as pool:
+            return list(pool.map(self.get, rutas))
 
     # ----- chat -----
     def chat(self, mensaje, historial):

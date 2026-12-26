@@ -350,8 +350,8 @@ def main(page: ft.Page):
 
     # ---------- INICIO (dashboard) ----------
     def vista_inicio():
-        datos = api.get("/stats")
-        tareas = [t for t in api.get("/tasks") if not t["done"]][:6]
+        datos, todas = api.varios("/stats", "/tasks")
+        tareas = [t for t in todas if not t["done"]][:6]
 
         # Gráfica de línea: carga de la semana
         semana = datos["week"]
@@ -546,8 +546,7 @@ def main(page: ft.Page):
 
     # ---------- TAREAS ----------
     def vista_tareas():
-        tareas = api.get("/tasks")
-        proyectos = api.get("/projects")
+        tareas, proyectos = api.varios("/tasks", "/projects")
         nombres_proy = {p["id"]: p["name"] for p in proyectos}
         titulo = ft.TextField(label="Nueva tarea")
         proyecto = ft.Dropdown(label="Proyecto", value="0", options=opciones_proyecto(proyectos))
@@ -709,8 +708,7 @@ def main(page: ft.Page):
 
     # ---------- PROYECTOS ----------
     def vista_proyectos():
-        proyectos = api.get("/projects")
-        tareas = api.get("/tasks")
+        proyectos, tareas = api.varios("/projects", "/tasks")
         nombre = ft.TextField(label="Nuevo proyecto")
         descr = ft.TextField(label="Descripción (opcional)")
 
@@ -888,8 +886,7 @@ def main(page: ft.Page):
 
     # ---------- AGENDA (eventos y recordatorios) ----------
     def vista_agenda():
-        eventos = api.get("/events")
-        recordatorios = api.get("/reminders")
+        eventos, recordatorios = api.varios("/events", "/reminders")
 
         ev_titulo = ft.TextField(label="Evento")
         ev_inicio, get_inicio = selector_fecha("Inicio del evento")
@@ -1175,14 +1172,15 @@ def main(page: ft.Page):
         """Lista de (clave, texto, momento) de lo que ya toca avisar: recordatorios y tareas vencidas."""
         ahora = datetime.now()
         lista = []
-        for t in api.get("/tasks"):
+        tareas, recordatorios = api.varios("/tasks", "/reminders")
+        for t in tareas:
             if t["done"]:
                 continue
             if t.get("remind_at") and datetime.fromisoformat(t["remind_at"]) <= ahora:
                 lista.append((f"t{t['id']}r:{t['remind_at']}", "🔔 " + t["title"], datetime.fromisoformat(t["remind_at"])))
             if t.get("due_date") and datetime.fromisoformat(t["due_date"]) <= ahora:
                 lista.append((f"t{t['id']}d:{t['due_date']}", "⚠️ Vencida: " + t["title"], datetime.fromisoformat(t["due_date"])))
-        for r in api.get("/reminders"):
+        for r in recordatorios:
             if not r["done"] and datetime.fromisoformat(r["remind_at"]) <= ahora:
                 lista.append((f"r{r['id']}:{r['remind_at']}", "⏰ " + r["text"], datetime.fromisoformat(r["remind_at"])))
         return sorted(lista, key=lambda x: x[2])
@@ -1236,7 +1234,7 @@ def main(page: ft.Page):
     campana.on_click = accion(ver_campana)
 
     def vigilar(n):
-        """Hilo que revisa cada 20 s si ya llegó la hora de algún recordatorio."""
+        """Hilo que revisa cada 45 s si ya llegó la hora de algún recordatorio."""
         fallos = 0
         while sesion["n"] == n and api.token:
             try:
@@ -1248,7 +1246,7 @@ def main(page: ft.Page):
                 fallos += 1
                 if fallos > 10:
                     return
-            time.sleep(20)
+            time.sleep(45)
 
     # ---------- navegación ----------
     VISTAS = [vista_inicio, vista_tareas, vista_proyectos, vista_notas, vista_agenda, vista_chat]
@@ -1273,13 +1271,15 @@ def main(page: ft.Page):
 
     def ir(i):
         seleccion["i"] = i
-        refrescar()
         # mantiene sincronizado el menú cuando se navega desde un botón
         if page.navigation_bar:
             page.navigation_bar.selected_index = i
         if menu_lateral["rail"]:
             menu_lateral["rail"].selected_index = i
+        # muestra el cambio de pantalla al instante y carga los datos enseguida
+        contenido.content = ft.Row([ft.ProgressRing()], alignment=ft.MainAxisAlignment.CENTER)
         page.update()
+        refrescar()
 
     menu_lateral = {"rail": None}
 

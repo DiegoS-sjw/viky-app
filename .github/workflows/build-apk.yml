@@ -1,1 +1,25 @@
+name: Compilar APK
 
+on: [workflow_dispatch]
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: Instalar Flet
+        run: pip install flet==0.28.3
+      - name: Compilar APK
+        run: flet build apk --yes --verbose
+      - name: Guardar APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: viky-apk
+          path: build/apk

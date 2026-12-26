@@ -2,9 +2,11 @@
 
 Uso:  py -3.13 app.py     (con el servidor uvicorn encendido en otra terminal)
 """
+import base64
 import json
 import os
 import sys
+import tempfile
 import time
 from datetime import datetime, timedelta
 
@@ -18,7 +20,23 @@ LOGO = "/logo.jpg"  # archivo assets/logo.jpg
 EMPRESA = "BADA CORP"
 
 AZUL = ft.Colors.BLUE_600
-FONDO = ft.Colors.BLUE_50
+MODO = {"oscuro": False}  # lo cambia el interruptor del menú de cuenta
+
+
+def fondo():
+    return "#10151F" if MODO["oscuro"] else ft.Colors.BLUE_50
+
+
+def superficie():
+    return "#1B2230" if MODO["oscuro"] else ft.Colors.WHITE
+
+
+def suave():  # texto secundario
+    return ft.Colors.GREY_400 if MODO["oscuro"] else suave()
+
+
+def suave2():  # texto secundario un poco más fuerte
+    return ft.Colors.GREY_300 if MODO["oscuro"] else suave2()
 DIAS = ["Lun", "Mar", "Mié", "Jue", "Vie", "Sáb", "Dom"]
 PRIORIDADES = {1: "Alta", 2: "Media", 3: "Baja"}
 COLOR_PRIORIDAD = {1: ft.Colors.RED_400, 2: ft.Colors.AMBER_600, 3: ft.Colors.GREEN_500}
@@ -37,7 +55,7 @@ ACCIONES = {
 def tarjeta(contenido, padding=16, **kwargs):
     return ft.Container(
         content=contenido,
-        bgcolor=ft.Colors.WHITE,
+        bgcolor=superficie(),
         border_radius=16,
         padding=padding,
         shadow=ft.BoxShadow(
@@ -106,7 +124,7 @@ def stat(titulo, valor, icono, color):
                 ft.Column(
                     [
                         ft.Text(str(valor), size=22, weight=ft.FontWeight.BOLD),
-                        ft.Text(titulo, size=12, color=ft.Colors.GREY_600),
+                        ft.Text(titulo, size=12, color=suave()),
                     ],
                     spacing=0,
                 ),
@@ -133,11 +151,15 @@ def etiquetas_numericas(maximo):
 def main(page: ft.Page):
     api = Api()  # una conexión por sesión: cada persona que entra tiene la suya
     page.title = "Viky: tu asistente virtual"
-    page.bgcolor = FONDO
+    try:  # preferencia guardada de modo oscuro
+        MODO["oscuro"] = page.client_storage.get("viky_oscuro") is True
+    except Exception:
+        pass
+    page.bgcolor = fondo()
     page.padding = 0
     page.theme = ft.Theme(color_scheme_seed=AZUL)
     # Siempre tema claro: si Windows está en modo oscuro, el texto salía blanco sobre fondo claro
-    page.theme_mode = ft.ThemeMode.LIGHT
+    page.theme_mode = ft.ThemeMode.DARK if MODO["oscuro"] else ft.ThemeMode.LIGHT
     page.window.width = 1100
     page.window.height = 740
 
@@ -145,6 +167,32 @@ def main(page: ft.Page):
     seleccion = {"i": 0}
     nombre_usuario = {"v": ""}
     voz_estado = {"leer": False, "grabando": False, "grabadora": None}
+    # En el celular la voz pasa por el servidor: se graba aquí, se entiende y se habla allá
+    es_movil = page.platform in (ft.PagePlatform.ANDROID, ft.PagePlatform.IOS)
+    grabador_movil = None
+    reproductor = {"audio": None}
+    if es_movil:
+        grabador_movil = ft.AudioRecorder(
+            audio_encoder=ft.AudioEncoder.AACLC, sample_rate=16000, number_of_channels=1
+        )
+        page.overlay.append(grabador_movil)
+
+    def ruta_audio():
+        return os.path.join(os.getenv("FLET_APP_STORAGE_TEMP") or tempfile.gettempdir(), "viky_voz.m4a")
+
+    def leer_en_voz(texto):
+        """Lee la respuesta: en el celular con la voz del servidor, en la PC con la de Windows."""
+        if not es_movil:
+            voz.hablar(texto)
+            return
+        b64 = api.hablar(texto)
+        if not b64:
+            return
+        if reproductor["audio"] in page.overlay:
+            page.overlay.remove(reproductor["audio"])
+        reproductor["audio"] = ft.Audio(src_base64=b64, autoplay=True)
+        page.overlay.append(reproductor["audio"])
+        page.update()
     chat_historial = []  # solo mensajes {"role", "content"} que sí se respondieron
 
     def aviso(texto):
@@ -270,10 +318,10 @@ def main(page: ft.Page):
                             horizontal_alignment=ft.CrossAxisAlignment.CENTER,
                             controls=[
                                 ft.Image(src=LOGO, height=150, fit=ft.ImageFit.CONTAIN),
-                                ft.Text("Tu asistente virtual", color=ft.Colors.GREY_600),
+                                ft.Text("Tu asistente virtual", color=suave()),
                                 ft.Text(
                                     "Crea tu cuenta" if modo == "registro" else "Inicia sesión",
-                                    color=ft.Colors.GREY_600,
+                                    color=suave(),
                                 ),
                                 nombre,
                                 correo,
@@ -290,7 +338,7 @@ def main(page: ft.Page):
                                     else "¿No tienes cuenta? Regístrate",
                                     on_click=lambda e: mostrar_login(cambio),
                                 ),
-                                ft.Text(f"© 2026 {EMPRESA}", size=11, color=ft.Colors.GREY_500),
+                                ft.Text(f"© 2026 {EMPRESA}", size=11, color=suave()),
                             ],
                         ),
                         padding=28,
@@ -434,7 +482,7 @@ def main(page: ft.Page):
                 for t in tareas
             ]
         else:
-            lista = [ft.Text("No tienes tareas pendientes 🎉", color=ft.Colors.GREY_600)]
+            lista = [ft.Text("No tienes tareas pendientes 🎉", color=suave())]
 
         sugerencia = ft.Container(
             border_radius=16,
@@ -629,7 +677,7 @@ def main(page: ft.Page):
                             ft.Text(
                                 "Usa la ✕ para quitar una fecha.",
                                 size=12,
-                                color=ft.Colors.GREY_600,
+                                color=suave(),
                             ),
                         ],
                         tight=True,
@@ -660,7 +708,7 @@ def main(page: ft.Page):
                                 ft.Text(
                                     detalle_tarea(t, nombres_proy.get(t.get("project_id"))),
                                     size=12,
-                                    color=ft.Colors.GREY_600,
+                                    color=suave(),
                                 ),
                             ],
                             spacing=0,
@@ -701,7 +749,7 @@ def main(page: ft.Page):
                     scroll=ft.ScrollMode.AUTO,
                     spacing=8,
                     controls=[fila(t) for t in tareas]
-                    or [ft.Text("Aún no tienes tareas.", color=ft.Colors.GREY_600)],
+                    or [ft.Text("Aún no tienes tareas.", color=suave())],
                 ),
             ],
         )
@@ -769,7 +817,7 @@ def main(page: ft.Page):
                         ft.Column(
                             [
                                 ft.Text(p["name"], weight=ft.FontWeight.BOLD, size=16),
-                                ft.Text(p["description"] or "Sin descripción", size=12, color=ft.Colors.GREY_600),
+                                ft.Text(p["description"] or "Sin descripción", size=12, color=suave()),
                             ],
                             spacing=0,
                             expand=True,
@@ -778,11 +826,11 @@ def main(page: ft.Page):
                         ft.IconButton(ft.Icons.DELETE_OUTLINE, tooltip="Eliminar", on_click=accion(borrar)),
                     ]
                 ),
-                ft.ProgressBar(value=avance, color=AZUL, bgcolor=ft.Colors.BLUE_50),
+                ft.ProgressBar(value=avance, color=AZUL, bgcolor=fondo()),
                 ft.Text(
                     f"{hechas} de {len(suyas)} tareas completadas" if suyas else "Aún no tiene tareas",
                     size=12,
-                    color=ft.Colors.GREY_700,
+                    color=suave2(),
                 ),
             ]
             lineas += [
@@ -791,7 +839,7 @@ def main(page: ft.Page):
                         ft.Icon(
                             ft.Icons.CHECK_CIRCLE if t["done"] else ft.Icons.RADIO_BUTTON_UNCHECKED,
                             size=16,
-                            color=ft.Colors.GREEN_500 if t["done"] else ft.Colors.GREY_500,
+                            color=ft.Colors.GREEN_500 if t["done"] else suave(),
                         ),
                         ft.Text(t["title"], size=13),
                     ],
@@ -800,7 +848,7 @@ def main(page: ft.Page):
                 for t in suyas[:5]
             ]
             if len(suyas) > 5:
-                lineas.append(ft.Text(f"… y {len(suyas) - 5} más", size=12, color=ft.Colors.GREY_600))
+                lineas.append(ft.Text(f"… y {len(suyas) - 5} más", size=12, color=suave()))
             return tarjeta(ft.Column(lineas, spacing=6))
 
         return ft.Column(
@@ -820,7 +868,7 @@ def main(page: ft.Page):
                     scroll=ft.ScrollMode.AUTO,
                     spacing=8,
                     controls=[tarjeta_proyecto(p) for p in proyectos]
-                    or [ft.Text("Aún no tienes proyectos.", color=ft.Colors.GREY_600)],
+                    or [ft.Text("Aún no tienes proyectos.", color=suave())],
                 ),
             ],
         )
@@ -843,17 +891,46 @@ def main(page: ft.Page):
                 api.delete(f"/notes/{n['id']}")
                 refrescar()
 
+            def editar(e):
+                f_titulo = ft.TextField(label="Título", value=n["title"])
+                f_texto = ft.TextField(
+                    label="Contenido", value=n["content"], multiline=True, min_lines=3, max_lines=8
+                )
+
+                def guardar(ev):
+                    if not f_titulo.value.strip():
+                        aviso("El título no puede estar vacío")
+                        return
+                    api.patch(
+                        f"/notes/{n['id']}",
+                        {"title": f_titulo.value.strip(), "content": f_texto.value or ""},
+                    )
+                    page.close(dialogo)
+                    refrescar()
+
+                dialogo = ft.AlertDialog(
+                    modal=True,
+                    title=ft.Text("Editar nota"),
+                    content=ft.Column([f_titulo, f_texto], tight=True, width=380),
+                    actions=[
+                        ft.TextButton("Cancelar", on_click=lambda ev: page.close(dialogo)),
+                        ft.FilledButton("Guardar", on_click=accion(guardar)),
+                    ],
+                )
+                page.open(dialogo)
+
             return tarjeta(
                 ft.Row(
                     [
                         ft.Column(
                             [
                                 ft.Text(n["title"], weight=ft.FontWeight.BOLD),
-                                ft.Text(n["content"], color=ft.Colors.GREY_700),
+                                ft.Text(n["content"], color=suave2()),
                             ],
                             expand=True,
                             spacing=4,
                         ),
+                        ft.IconButton(ft.Icons.EDIT_OUTLINED, tooltip="Editar", on_click=accion(editar)),
                         ft.IconButton(ft.Icons.DELETE_OUTLINE, on_click=accion(borrar)),
                     ],
                     vertical_alignment=ft.CrossAxisAlignment.START,
@@ -879,7 +956,7 @@ def main(page: ft.Page):
                     scroll=ft.ScrollMode.AUTO,
                     spacing=8,
                     controls=[tarjeta_nota(n) for n in notas]
-                    or [ft.Text("Aún no tienes notas.", color=ft.Colors.GREY_600)],
+                    or [ft.Text("Aún no tienes notas.", color=suave())],
                 ),
             ],
         )
@@ -916,6 +993,32 @@ def main(page: ft.Page):
                 api.delete(f"/events/{ev['id']}")
                 refrescar()
 
+            def editar(e):
+                f_titulo = ft.TextField(label="Evento", value=ev["title"])
+                f_inicio, get_f_inicio = selector_fecha("Inicio del evento", ev["start"])
+
+                def guardar(ev2):
+                    if not f_titulo.value.strip():
+                        aviso("El nombre no puede estar vacío")
+                        return
+                    inicio = get_f_inicio()
+                    if not inicio:
+                        raise ValueError
+                    api.patch(f"/events/{ev['id']}", {"title": f_titulo.value.strip(), "start": inicio})
+                    page.close(dialogo)
+                    refrescar()
+
+                dialogo = ft.AlertDialog(
+                    modal=True,
+                    title=ft.Text("Editar evento"),
+                    content=ft.Column([f_titulo, f_inicio], tight=True, width=380),
+                    actions=[
+                        ft.TextButton("Cancelar", on_click=lambda ev2: page.close(dialogo)),
+                        ft.FilledButton("Guardar", on_click=accion(guardar)),
+                    ],
+                )
+                page.open(dialogo)
+
             return tarjeta(
                 ft.Row(
                     [
@@ -923,11 +1026,12 @@ def main(page: ft.Page):
                         ft.Column(
                             [
                                 ft.Text(ev["title"], weight=ft.FontWeight.W_500),
-                                ft.Text(fmt(ev["start"]), size=12, color=ft.Colors.GREY_600),
+                                ft.Text(fmt(ev["start"]), size=12, color=suave()),
                             ],
                             spacing=0,
                             expand=True,
                         ),
+                        ft.IconButton(ft.Icons.EDIT_OUTLINED, tooltip="Editar", on_click=accion(editar)),
                         ft.IconButton(ft.Icons.DELETE_OUTLINE, on_click=accion(borrar)),
                     ]
                 ),
@@ -950,7 +1054,7 @@ def main(page: ft.Page):
                         ft.Column(
                             [
                                 ft.Text(r["text"], weight=ft.FontWeight.W_500),
-                                ft.Text("⏰ " + fmt(r["remind_at"]), size=12, color=ft.Colors.GREY_600),
+                                ft.Text("⏰ " + fmt(r["remind_at"]), size=12, color=suave()),
                             ],
                             spacing=0,
                             expand=True,
@@ -961,7 +1065,7 @@ def main(page: ft.Page):
                 padding=10,
             )
 
-        vacio = lambda t: [ft.Text(t, color=ft.Colors.GREY_600)]
+        vacio = lambda t: [ft.Text(t, color=suave())]
         return ft.Column(
             expand=True,
             scroll=ft.ScrollMode.AUTO,
@@ -1002,7 +1106,7 @@ def main(page: ft.Page):
             ft.Text(
                 texto,
                 selectable=True,
-                color=ft.Colors.WHITE if propio else ft.Colors.BLACK,
+                color=ft.Colors.WHITE if (propio or MODO["oscuro"]) else ft.Colors.BLACK,
             )
         ]
         if extra:
@@ -1012,7 +1116,7 @@ def main(page: ft.Page):
             controls=[
                 ft.Container(
                     content=ft.Column(cuerpo, tight=True, spacing=4),
-                    bgcolor=AZUL if propio else ft.Colors.WHITE,
+                    bgcolor=AZUL if propio else superficie(),
                     padding=12,
                     border_radius=14,
                     width=ancho_max if len(texto) > 40 else None,
@@ -1042,7 +1146,7 @@ def main(page: ft.Page):
             entrada.value = ""
             lista.controls.append(burbuja("user", texto))
             pensando = ft.Row(
-                [ft.ProgressRing(width=16, height=16), ft.Text("Pensando…", color=ft.Colors.GREY_600)]
+                [ft.ProgressRing(width=16, height=16), ft.Text("Pensando…", color=suave())]
             )
             lista.controls.append(pensando)
             page.update()
@@ -1069,7 +1173,10 @@ def main(page: ft.Page):
             lista.controls.append(burbuja("assistant", respuesta, extra))
             page.update()
             if voz_estado["leer"]:
-                voz.hablar(respuesta)
+                try:
+                    leer_en_voz(respuesta)
+                except Exception as ex:
+                    aviso(f"No se pudo leer la respuesta: {ex}")
 
         # ----- voz (solo en la app de escritorio; en modo web el micrófono sería el del servidor) -----
         boton_mic = ft.IconButton(
@@ -1084,7 +1191,11 @@ def main(page: ft.Page):
             voz_estado["leer"] = not voz_estado["leer"]
             boton_voz.icon = ft.Icons.VOLUME_UP if voz_estado["leer"] else ft.Icons.VOLUME_OFF
             if not voz_estado["leer"]:
-                voz.callar()
+                if es_movil:
+                    if reproductor["audio"]:
+                        reproductor["audio"].pause()
+                else:
+                    voz.callar()
             page.update()
 
         def alternar_mic(e):
@@ -1118,10 +1229,48 @@ def main(page: ft.Page):
                 page.update()
                 aviso("No te entendí, intenta de nuevo")
 
-        boton_mic.on_click = accion(alternar_mic)
+        def alternar_mic_movil(e):
+            if not voz_estado["grabando"]:
+                if not grabador_movil.has_permission():
+                    aviso("Da permiso al micrófono para poder hablarle a Viky")
+                    return
+                if reproductor["audio"]:
+                    reproductor["audio"].pause()
+                grabador_movil.start_recording(ruta_audio())
+                voz_estado["grabando"] = True
+                boton_mic.icon = ft.Icons.STOP_CIRCLE
+                boton_mic.icon_color = ft.Colors.RED_500
+                entrada.hint_text = "Escuchando… toca de nuevo para enviar"
+                page.update()
+                return
+            voz_estado["grabando"] = False
+            boton_mic.icon = ft.Icons.MIC_NONE
+            boton_mic.icon_color = None
+            entrada.hint_text = "Entendiendo lo que dijiste…"
+            page.update()
+            try:
+                ruta = grabador_movil.stop_recording() or ruta_audio()
+                with open(ruta, "rb") as f:
+                    texto = api.transcribir(f.read())
+            except Exception as ex:
+                entrada.hint_text = "Escribe lo que necesitas…"
+                page.update()
+                aviso(f"No se pudo usar el micrófono: {ex}")
+                return
+            entrada.hint_text = "Escribe lo que necesitas…"
+            if texto:
+                entrada.value = texto
+                enviar(None)
+            else:
+                page.update()
+                aviso("No te entendí, intenta de nuevo")
+
+        boton_mic.on_click = accion(alternar_mic_movil if es_movil else alternar_mic)
         boton_voz.on_click = alternar_lectura
         controles_voz = []
-        if not page.web:
+        if es_movil:
+            controles_voz = [boton_mic, boton_voz]
+        elif not page.web:
             if voz.DICTADO_OK:
                 controles_voz.append(boton_mic)
             if voz.LECTURA_OK:
@@ -1283,6 +1432,18 @@ def main(page: ft.Page):
 
     menu_lateral = {"rail": None}
 
+    def cambiar_modo(e=None):
+        MODO["oscuro"] = not MODO["oscuro"]
+        try:
+            page.client_storage.set("viky_oscuro", MODO["oscuro"])
+        except Exception:
+            pass
+        page.theme_mode = ft.ThemeMode.DARK if MODO["oscuro"] else ft.ThemeMode.LIGHT
+        page.bgcolor = fondo()
+        actual = seleccion["i"]
+        mostrar_app()  # reconstruye menús y barra con los colores nuevos
+        ir(actual)
+
     def mostrar_app():
         page.clean()
         try:
@@ -1302,7 +1463,7 @@ def main(page: ft.Page):
                     ft.Column(
                         [
                             ft.Text("Viky: tu asistente virtual", weight=ft.FontWeight.BOLD),
-                            ft.Text(EMPRESA, size=10, color=ft.Colors.GREY_600),
+                            ft.Text(EMPRESA, size=10, color=suave()),
                         ],
                         spacing=0,
                     ),
@@ -1310,7 +1471,7 @@ def main(page: ft.Page):
                 spacing=10,
             ),
             toolbar_height=64,
-            bgcolor=ft.Colors.WHITE,
+            bgcolor=superficie(),
             center_title=False,
             actions=[
                 campana,
@@ -1318,6 +1479,11 @@ def main(page: ft.Page):
                     icon=ft.Icons.ACCOUNT_CIRCLE_OUTLINED,
                     tooltip="Mi cuenta",
                     items=[
+                        ft.PopupMenuItem(
+                            text="Modo claro" if MODO["oscuro"] else "Modo oscuro",
+                            icon=ft.Icons.LIGHT_MODE if MODO["oscuro"] else ft.Icons.DARK_MODE,
+                            on_click=cambiar_modo,
+                        ),
                         ft.PopupMenuItem(
                             text="Cerrar sesión", icon=ft.Icons.LOGOUT, on_click=cerrar_sesion
                         ),
@@ -1338,7 +1504,7 @@ def main(page: ft.Page):
                 selected_index=0,
                 label_type=ft.NavigationRailLabelType.ALL,
                 min_width=90,
-                bgcolor=ft.Colors.WHITE,
+                bgcolor=superficie(),
                 destinations=[
                     ft.NavigationRailDestination(icon=icono, label=nombre)
                     for nombre, icono in DESTINOS

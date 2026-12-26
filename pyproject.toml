@@ -15,3 +15,6 @@ copyright = "BADA CORP"
 
 [tool.flet.app]
 path = "."
+
+[tool.flet.android.permission]
+"android.permission.RECORD_AUDIO" = true

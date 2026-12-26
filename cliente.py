@@ -74,6 +74,16 @@ class Api:
         with ThreadPoolExecutor(max_workers=len(rutas)) as pool:
             return list(pool.map(self.get, rutas))
 
+    # ----- voz (en el servidor) -----
+    def transcribir(self, datos, nombre="audio.m4a"):
+        """Manda un audio al servidor y devuelve el texto que se entendió."""
+        r = self._pedir("POST", "/voz/transcribir", files={"audio": (nombre, datos, "audio/mp4")})
+        return r["text"]
+
+    def hablar(self, texto):
+        """Pide al servidor la voz de Viky; devuelve el audio mp3 en base64 ('' si no hay)."""
+        return self._pedir("POST", "/voz/hablar", json={"text": texto})["audio"]
+
     # ----- chat -----
     def chat(self, mensaje, historial):
         return self._pedir("POST", "/chat", json={"message": mensaje, "history": historial})

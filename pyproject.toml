@@ -1,0 +1,17 @@
+[project]
+name = "viky"
+version = "1.0.0"
+description = "Viky: tu asistente virtual"
+dependencies = [
+  "flet==0.28.3",
+  "httpx",
+]
+
+[tool.flet]
+org = "com.badacorp"
+product = "Viky"
+company = "BADA CORP"
+copyright = "BADA CORP"
+
+[tool.flet.app]
+path = "."

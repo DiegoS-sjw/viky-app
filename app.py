@@ -3,6 +3,7 @@
 Uso:  py -3.13 app.py     (con el servidor uvicorn encendido en otra terminal)
 """
 import base64
+import inspect
 import json
 import os
 import sys
@@ -180,16 +181,24 @@ def main(page: ft.Page):
     if es_movil:
         try:
             _rec = ftar if ftar else ft
-            grabador_movil = _rec.AudioRecorder(
-                audio_encoder=_rec.AudioEncoder.AACLC, sample_rate=16000, number_of_channels=1
-            )
+            # cada versión del complemento acepta opciones distintas: se usan solo las que existan
+            _quiero = {
+                "audio_encoder": _rec.AudioEncoder.AACLC,
+                "sample_rate": 16000,
+                "number_of_channels": 1,
+            }
+            _acepta = inspect.signature(_rec.AudioRecorder.__init__).parameters
+            _usadas = {k: v for k, v in _quiero.items() if k in _acepta}
+            grabador_movil = _rec.AudioRecorder(**_usadas)
+            voz_estado["ext"] = "m4a" if "audio_encoder" in _usadas else "wav"
             page.overlay.append(grabador_movil)
         except Exception as ex:  # si la voz falla, el resto de la app debe seguir funcionando
             grabador_movil = None
             voz_estado["error"] = str(ex)
 
     def ruta_audio():
-        return os.path.join(os.getenv("FLET_APP_STORAGE_TEMP") or tempfile.gettempdir(), "viky_voz.m4a")
+        nombre = "viky_voz." + voz_estado.get("ext", "m4a")
+        return os.path.join(os.getenv("FLET_APP_STORAGE_TEMP") or tempfile.gettempdir(), nombre)
 
     def leer_en_voz(texto):
         """Lee la respuesta: en el celular con la voz del servidor, en la PC con la de Windows."""
@@ -1265,7 +1274,7 @@ def main(page: ft.Page):
             try:
                 ruta = grabador_movil.stop_recording() or ruta_audio()
                 with open(ruta, "rb") as f:
-                    texto = api.transcribir(f.read())
+                    texto = api.transcribir(f.read(), "audio." + voz_estado.get("ext", "m4a"))
             except Exception as ex:
                 entrada.hint_text = "Escribe lo que necesitas…"
                 page.update()

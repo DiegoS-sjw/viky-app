@@ -12,6 +12,12 @@ from datetime import datetime, timedelta
 
 import flet as ft
 
+try:  # complementos de audio (solo se instalan en la app del celular)
+    import flet_audio as fta
+    import flet_audio_recorder as ftar
+except ImportError:
+    fta = ftar = None
+
 import voz
 from cliente import Api, ApiError
 
@@ -172,8 +178,9 @@ def main(page: ft.Page):
     grabador_movil = None
     reproductor = {"audio": None}
     if es_movil:
-        grabador_movil = ft.AudioRecorder(
-            audio_encoder=ft.AudioEncoder.AACLC, sample_rate=16000, number_of_channels=1
+        _rec = ftar if ftar else ft
+        grabador_movil = _rec.AudioRecorder(
+            audio_encoder=_rec.AudioEncoder.AACLC, sample_rate=16000, number_of_channels=1
         )
         page.overlay.append(grabador_movil)
 
@@ -190,7 +197,7 @@ def main(page: ft.Page):
             return
         if reproductor["audio"] in page.overlay:
             page.overlay.remove(reproductor["audio"])
-        reproductor["audio"] = ft.Audio(src_base64=b64, autoplay=True)
+        reproductor["audio"] = (fta if fta else ft).Audio(src_base64=b64, autoplay=True)
         page.overlay.append(reproductor["audio"])
         page.update()
     chat_historial = []  # solo mensajes {"role", "content"} que sí se respondieron

@@ -5,6 +5,8 @@ description = "Viky: tu asistente virtual"
 dependencies = [
   "flet==0.28.3",
   "httpx",
+  "flet-audio==0.1.0",
+  "flet-audio-recorder==0.1.0",
 ]
 
 [tool.flet]

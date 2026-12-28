@@ -19,6 +19,11 @@ try:  # complementos de audio (solo se instalan en la app del celular)
 except ImportError:
     fta = ftar = None
 
+try:  # avisos programados dentro del teléfono (solo existe en la app del celular)
+    from flet_local_notifications import AndroidScheduleNotificationConfig, FletLocalNotification
+except Exception:
+    FletLocalNotification = AndroidScheduleNotificationConfig = None
+
 import voz
 from cliente import Api, ApiError
 
@@ -173,7 +178,11 @@ def main(page: ft.Page):
     contenido = ft.Container(expand=True, padding=20)
     seleccion = {"i": 0}
     nombre_usuario = {"v": ""}
-    voz_estado = {"leer": False, "grabando": False, "grabadora": None}
+    voz_estado = {"leer": False, "grabando": False, "grabadora": None, "voz": None, "rate": 0}
+    try:  # voz y velocidad que eligió la persona
+        voz_estado.update(json.loads(page.client_storage.get("viky_voz") or "{}"))
+    except Exception:
+        pass
     # En el celular la voz pasa por el servidor: se graba aquí, se entiende y se habla allá
     es_movil = page.platform in (ft.PagePlatform.ANDROID, ft.PagePlatform.IOS)
     grabador_movil = None
@@ -205,7 +214,7 @@ def main(page: ft.Page):
         if not es_movil:
             voz.hablar(texto)
             return
-        b64 = api.hablar(texto)
+        b64 = api.hablar(texto, voz_estado.get("voz"), int(voz_estado.get("rate") or 0))
         if not b64:
             return
         if reproductor["audio"] in page.overlay:
@@ -1067,6 +1076,35 @@ def main(page: ft.Page):
                 api.delete(f"/reminders/{r['id']}")
                 refrescar()
 
+            def editar(e):
+                f_texto = ft.TextField(label="Recordatorio", value=r["text"])
+                f_fecha, get_f_fecha = selector_fecha("Fecha y hora", r["remind_at"])
+
+                def guardar(ev):
+                    if not f_texto.value.strip():
+                        aviso("El texto no puede estar vacío")
+                        return
+                    fecha = get_f_fecha()
+                    if not fecha:
+                        raise ValueError
+                    api.patch(
+                        f"/reminders/{r['id']}",
+                        {"text": f_texto.value.strip(), "remind_at": fecha, "done": False},
+                    )
+                    page.close(dialogo)
+                    refrescar()
+
+                dialogo = ft.AlertDialog(
+                    modal=True,
+                    title=ft.Text("Editar recordatorio"),
+                    content=ft.Column([f_texto, f_fecha], tight=True, width=380),
+                    actions=[
+                        ft.TextButton("Cancelar", on_click=lambda ev: page.close(dialogo)),
+                        ft.FilledButton("Guardar", on_click=accion(guardar)),
+                    ],
+                )
+                page.open(dialogo)
+
             return tarjeta(
                 ft.Row(
                     [
@@ -1079,6 +1117,7 @@ def main(page: ft.Page):
                             spacing=0,
                             expand=True,
                         ),
+                        ft.IconButton(ft.Icons.EDIT_OUTLINED, tooltip="Editar", on_click=accion(editar)),
                         ft.IconButton(ft.Icons.DELETE_OUTLINE, on_click=accion(borrar)),
                     ]
                 ),
@@ -1455,6 +1494,126 @@ def main(page: ft.Page):
 
     menu_lateral = {"rail": None}
 
+    def dialogo_notificaciones(e=None):
+        datos = api.datos_notificaciones()
+        campo = ft.TextField(label="Tu canal secreto", value=datos["topic"], read_only=True)
+
+        def copiar(ev):
+            page.set_clipboard(datos["topic"])
+            aviso("Canal copiado")
+
+        def abrir_ntfy(ev):
+            servidor = datos["server"].split("://", 1)[-1]
+            page.launch_url(f"ntfy://{servidor}/{datos['topic']}")
+
+        def probar(ev):
+            api.probar_notificacion()
+            aviso("Prueba enviada: debería llegarte en unos segundos")
+
+        dialogo = ft.AlertDialog(
+            modal=True,
+            title=ft.Text("Notificaciones con la app cerrada"),
+            content=ft.Column(
+                [
+                    ft.Text(
+                        "Viky puede avisarte de recordatorios, tareas y eventos aunque tengas la app "
+                        "cerrada. Se usa la app gratuita ntfy:",
+                        size=13,
+                    ),
+                    ft.Text("1. Instala «ntfy» desde la Play Store.", size=13),
+                    ft.Text("2. Ábrela, toca «+» y suscríbete a este canal (o usa el botón):", size=13),
+                    ft.Row([ft.Container(campo, expand=True), ft.IconButton(ft.Icons.COPY, tooltip="Copiar", on_click=copiar)]),
+                    ft.Text("3. Toca «Enviar prueba» para comprobar.", size=13),
+                    ft.Text(
+                        "No compartas el canal: quien lo tenga puede leer tus avisos.",
+                        size=12,
+                        color=suave(),
+                    ),
+                ],
+                tight=True,
+                scroll=ft.ScrollMode.AUTO,
+                width=380,
+            ),
+            actions=[
+                ft.TextButton("Abrir ntfy", on_click=accion(abrir_ntfy)),
+                ft.TextButton("Enviar prueba", on_click=accion(probar)),
+                ft.FilledButton("Cerrar", on_click=lambda ev: page.close(dialogo)),
+            ],
+        )
+        page.open(dialogo)
+
+    def dialogo_voz(e=None):
+        catalogo = api.voces()
+        actual = voz_estado.get("voz") if voz_estado.get("voz") in catalogo["voces"] else catalogo["default"]
+        lista = ft.Dropdown(
+            label="Voz",
+            value=actual,
+            options=[ft.dropdown.Option(key=k, text=v) for k, v in catalogo["voces"].items()],
+        )
+        etiqueta = ft.Text(f"Velocidad: {int(voz_estado.get('rate') or 0):+d}%", size=13)
+        velocidad = ft.Slider(
+            min=-30, max=30, divisions=12, value=int(voz_estado.get("rate") or 0), label="{value}%"
+        )
+
+        def al_mover(ev):
+            etiqueta.value = f"Velocidad: {int(velocidad.value):+d}%"
+            page.update()
+
+        velocidad.on_change = al_mover
+
+        def guardar_eleccion():
+            voz_estado["voz"] = lista.value
+            voz_estado["rate"] = int(velocidad.value)
+            try:
+                page.client_storage.set(
+                    "viky_voz", json.dumps({"voz": voz_estado["voz"], "rate": voz_estado["rate"]})
+                )
+            except Exception:
+                pass
+
+        def probar(ev):
+            guardar_eleccion()
+            leer_en_voz("Hola, soy Viky, tu asistente virtual. ¿En qué te ayudo?")
+
+        def guardar(ev):
+            guardar_eleccion()
+            page.close(dialogo)
+            aviso("Voz guardada")
+
+        dialogo = ft.AlertDialog(
+            modal=True,
+            title=ft.Text("Voz de Viky"),
+            content=ft.Column([lista, etiqueta, velocidad], tight=True, width=380),
+            actions=[
+                ft.TextButton("Probar", on_click=accion(probar)),
+                ft.TextButton("Cancelar", on_click=lambda ev: page.close(dialogo)),
+                ft.FilledButton("Guardar", on_click=accion(guardar)),
+            ],
+        )
+        page.open(dialogo)
+
+    def probar_aviso_local(e=None):
+        """Experimento: programa un aviso dentro del teléfono para dentro de 1 minuto."""
+        if FletLocalNotification is None:
+            aviso("El complemento de avisos locales no está instalado en esta versión")
+            return
+
+        async def programar():
+            try:
+                aviso_local = FletLocalNotification(page)
+                await aviso_local.schedule(
+                    AndroidScheduleNotificationConfig(
+                        title="Viky",
+                        message="Prueba: este aviso se programó dentro del teléfono.",
+                        notify_time=datetime.now() + timedelta(seconds=60),
+                    )
+                )
+                aviso("Aviso programado para dentro de 1 minuto. Cierra la app y espera.")
+            except Exception as ex:
+                aviso(f"No se pudo programar el aviso: {ex}")
+
+        page.run_task(programar)
+
     def cambiar_modo(e=None):
         MODO["oscuro"] = not MODO["oscuro"]
         try:
@@ -1506,6 +1665,27 @@ def main(page: ft.Page):
                             text="Modo claro" if MODO["oscuro"] else "Modo oscuro",
                             icon=ft.Icons.LIGHT_MODE if MODO["oscuro"] else ft.Icons.DARK_MODE,
                             on_click=cambiar_modo,
+                        ),
+                        ft.PopupMenuItem(
+                            text="Notificaciones",
+                            icon=ft.Icons.NOTIFICATIONS_ACTIVE_OUTLINED,
+                            on_click=accion(dialogo_notificaciones),
+                        ),
+                        *(
+                            [
+                                ft.PopupMenuItem(
+                                    text="Probar aviso local (1 min)",
+                                    icon=ft.Icons.ALARM_ADD_OUTLINED,
+                                    on_click=accion(probar_aviso_local),
+                                ),
+                                ft.PopupMenuItem(
+                                    text="Voz de Viky",
+                                    icon=ft.Icons.RECORD_VOICE_OVER_OUTLINED,
+                                    on_click=accion(dialogo_voz),
+                                )
+                            ]
+                            if es_movil
+                            else []
                         ),
                         ft.PopupMenuItem(
                             text="Cerrar sesión", icon=ft.Icons.LOGOUT, on_click=cerrar_sesion

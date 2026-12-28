@@ -178,11 +178,15 @@ def main(page: ft.Page):
     grabador_movil = None
     reproductor = {"audio": None}
     if es_movil:
-        _rec = ftar if ftar else ft
-        grabador_movil = _rec.AudioRecorder(
-            audio_encoder=_rec.AudioEncoder.AACLC, sample_rate=16000, number_of_channels=1
-        )
-        page.overlay.append(grabador_movil)
+        try:
+            _rec = ftar if ftar else ft
+            grabador_movil = _rec.AudioRecorder(
+                audio_encoder=_rec.AudioEncoder.AACLC, sample_rate=16000, number_of_channels=1
+            )
+            page.overlay.append(grabador_movil)
+        except Exception as ex:  # si la voz falla, el resto de la app debe seguir funcionando
+            grabador_movil = None
+            voz_estado["error"] = str(ex)
 
     def ruta_audio():
         return os.path.join(os.getenv("FLET_APP_STORAGE_TEMP") or tempfile.gettempdir(), "viky_voz.m4a")
@@ -1237,6 +1241,9 @@ def main(page: ft.Page):
                 aviso("No te entendí, intenta de nuevo")
 
         def alternar_mic_movil(e):
+            if grabador_movil is None:
+                aviso(f"La voz no está disponible en este teléfono: {voz_estado.get('error', '')}")
+                return
             if not voz_estado["grabando"]:
                 if not grabador_movil.has_permission():
                     aviso("Da permiso al micrófono para poder hablarle a Viky")

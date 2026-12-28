@@ -38,11 +38,11 @@ def superficie():
 
 
 def suave():  # texto secundario
-    return ft.Colors.GREY_400 if MODO["oscuro"] else suave()
+    return ft.Colors.GREY_400 if MODO["oscuro"] else ft.Colors.GREY_600
 
 
 def suave2():  # texto secundario un poco más fuerte
-    return ft.Colors.GREY_300 if MODO["oscuro"] else suave2()
+    return ft.Colors.GREY_300 if MODO["oscuro"] else ft.Colors.GREY_700
 DIAS = ["Lun", "Mar", "Mié", "Jue", "Vie", "Sáb", "Dom"]
 PRIORIDADES = {1: "Alta", 2: "Media", 3: "Baja"}
 COLOR_PRIORIDAD = {1: ft.Colors.RED_400, 2: ft.Colors.AMBER_600, 3: ft.Colors.GREEN_500}

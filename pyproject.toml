@@ -18,6 +18,9 @@ copyright = "BADA CORP"
 [tool.flet.app]
 path = "."
 
+[tool.flet.android]
+min_sdk_version = 24  # el complemento de grabación exige Android 6+ (nivel 23 o más)
+
 [tool.flet.android.permission]
 "android.permission.RECORD_AUDIO" = true
 

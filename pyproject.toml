@@ -20,3 +20,7 @@ path = "."
 
 [tool.flet.android.permission]
 "android.permission.RECORD_AUDIO" = true
+
+# El complemento de grabación trae una pieza de Linux desactualizada que rompe la compilación; se fuerza una más nueva
+[tool.flet.flutter.pubspec.dependency_overrides]
+record_linux = "1.2.1"

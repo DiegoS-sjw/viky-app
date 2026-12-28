@@ -19,11 +19,6 @@ try:  # complementos de audio (solo se instalan en la app del celular)
 except ImportError:
     fta = ftar = None
 
-try:  # avisos programados dentro del teléfono (solo existe en la app del celular)
-    from flet_local_notifications import AndroidScheduleNotificationConfig, FletLocalNotification
-except Exception:
-    FletLocalNotification = AndroidScheduleNotificationConfig = None
-
 import voz
 from cliente import Api, ApiError
 
@@ -1592,28 +1587,6 @@ def main(page: ft.Page):
         )
         page.open(dialogo)
 
-    def probar_aviso_local(e=None):
-        """Experimento: programa un aviso dentro del teléfono para dentro de 1 minuto."""
-        if FletLocalNotification is None:
-            aviso("El complemento de avisos locales no está instalado en esta versión")
-            return
-
-        async def programar():
-            try:
-                aviso_local = FletLocalNotification(page)
-                await aviso_local.schedule(
-                    AndroidScheduleNotificationConfig(
-                        title="Viky",
-                        message="Prueba: este aviso se programó dentro del teléfono.",
-                        notify_time=datetime.now() + timedelta(seconds=60),
-                    )
-                )
-                aviso("Aviso programado para dentro de 1 minuto. Cierra la app y espera.")
-            except Exception as ex:
-                aviso(f"No se pudo programar el aviso: {ex}")
-
-        page.run_task(programar)
-
     def cambiar_modo(e=None):
         MODO["oscuro"] = not MODO["oscuro"]
         try:
@@ -1673,11 +1646,6 @@ def main(page: ft.Page):
                         ),
                         *(
                             [
-                                ft.PopupMenuItem(
-                                    text="Probar aviso local (1 min)",
-                                    icon=ft.Icons.ALARM_ADD_OUTLINED,
-                                    on_click=accion(probar_aviso_local),
-                                ),
                                 ft.PopupMenuItem(
                                     text="Voz de Viky",
                                     icon=ft.Icons.RECORD_VOICE_OVER_OUTLINED,

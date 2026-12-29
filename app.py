@@ -1538,7 +1538,17 @@ def main(page: ft.Page):
         page.open(dialogo)
 
     def dialogo_voz(e=None):
-        catalogo = api.voces()
+        # lista fija (sin pedirla al servidor): así el diálogo abre al instante
+        catalogo = {
+            "default": "es-MX-DaliaNeural",
+            "voces": {
+                "es-MX-DaliaNeural": "Dalia (México)",
+                "es-ES-ElviraNeural": "Elvira (España)",
+                "es-AR-ElenaNeural": "Elena (Argentina)",
+                "es-CO-SalomeNeural": "Salomé (Colombia)",
+                "es-US-PalomaNeural": "Paloma (EE. UU.)",
+            },
+        }
         actual = voz_estado.get("voz") if voz_estado.get("voz") in catalogo["voces"] else catalogo["default"]
         lista = ft.Dropdown(
             label="Voz",

@@ -7,7 +7,10 @@ import httpx
 # En la misma computadora: http://127.0.0.1:8000
 # Emulador de Android:     http://10.0.2.2:8000
 # Celular real:            http://IP-DE-TU-PC:8000 (arranca uvicorn con --host 0.0.0.0)
-from config import URL_SERVIDOR
+try:  # en el celular la dirección viene de config.py; en la PC se usa el servidor local
+    from config import URL_SERVIDOR
+except ImportError:
+    URL_SERVIDOR = "http://127.0.0.1:8000"
 
 BASE_URL = os.getenv("ASISTENTE_API", URL_SERVIDOR)
 
@@ -80,9 +83,21 @@ class Api:
         r = self._pedir("POST", "/voz/transcribir", files={"audio": (nombre, datos, "audio/mp4")})
         return r["text"]
 
-    def hablar(self, texto):
+    def hablar(self, texto, voz=None, velocidad=0):
         """Pide al servidor la voz de Viky; devuelve el audio mp3 en base64 ('' si no hay)."""
-        return self._pedir("POST", "/voz/hablar", json={"text": texto})["audio"]
+        return self._pedir(
+            "POST", "/voz/hablar", json={"text": texto, "voice": voz, "rate": velocidad}
+        )["audio"]
+
+    def voces(self):
+        """Voces que ofrece el servidor: {'default': código, 'voces': {código: nombre}}."""
+        return self._pedir("GET", "/voz/voces")
+
+    def datos_notificaciones(self):
+        return self._pedir("GET", "/me/notificaciones")
+
+    def probar_notificacion(self):
+        return self._pedir("POST", "/me/notificaciones/probar")
 
     # ----- chat -----
     def chat(self, mensaje, historial):
